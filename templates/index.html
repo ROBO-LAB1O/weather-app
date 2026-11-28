@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0B0B10">
+    <title>Atmos — Weather, at a glance</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <script src="{{ url_for('static', filename='script.js') }}" defer></script>
+</head>
+<body>
+    <main class="page-shell">
+        <header class="topbar">
+            <a class="brand" href="{{ url_for('index') }}" aria-label="Atmos home">
+                <span class="brand-mark" aria-hidden="true">a</span>
+                <span>atmos</span>
+            </a>
+            <span class="demo-badge"><span class="status-dot"></span> WEATHER DASHBOARD</span>
+        </header>
+
+        <section class="hero" aria-labelledby="page-title">
+            <p class="eyebrow">YOUR PERSONAL WEATHER SPACE</p>
+            <h1 id="page-title">A clearer view<br>of your day.</h1>
+            <p class="hero-copy">A little more atmosphere, wherever you are.</p>
+
+            <div id="weather-error" class="error-banner" role="alert" aria-live="assertive" hidden></div>
+            <form
+                id="weather-search-form"
+                class="search-form"
+                action="{{ url_for('index') }}"
+                data-api-url="{{ url_for('api_weather') }}"
+                method="post"
+            >
+                <label class="sr-only" for="city">Search for a city</label>
+                <span class="search-icon" aria-hidden="true">⌕</span>
+                <input
+                    id="city"
+                    name="city"
+                    type="text"
+                    placeholder="Search for a city..."
+                    value="{{ request.form.get('city', '') }}"
+                    autocomplete="address-level2"
+                >
+                <button id="weather-submit-button" type="submit">
+                    <span class="button-spinner" aria-hidden="true"></span>
+                    <span id="weather-submit-label">Get Weather</span>
+                    <span class="button-arrow" aria-hidden="true">→</span>
+                </button>
+            </form>
+            {% if message %}
+                <p class="form-message" role="status">{{ message }}</p>
+            {% endif %}
+        </section>
+
+        <section id="recent-searches" class="recent-searches" aria-labelledby="recent-searches-title" hidden>
+            <h2 id="recent-searches-title">Recent searches</h2>
+            <ul id="recent-search-list" class="recent-search-list"></ul>
+        </section>
+
+        <section class="weather-section" aria-labelledby="location-title">
+            <div class="section-heading">
+                <div>
+                    <p class="eyebrow">CURRENT CONDITIONS</p>
+                    <h2 id="location-title">{{ city }}</h2>
+                    <div
+                        id="location-meta"
+                        class="location-meta"
+                        aria-label="Local place information"
+                        {% if not place_info %}hidden{% endif %}
+                    >
+                        <span id="location-country" class="location-country">
+                            {% if place_info.region %}{{ place_info.region }} · {% endif %}{{ place_info.country }}
+                        </span>
+                        <span class="meta-separator" aria-hidden="true">·</span>
+                        <span class="local-time">
+                            <time
+                                id="local-time"
+                                datetime="{{ place_info.local_time_iso if place_info else '' }}"
+                            >{{ place_info.local_time if place_info else '' }}</time>
+                            <span id="timezone-label" class="timezone-label">
+                                {% if place_info %}local time · {{ place_info.timezone }}{% endif %}
+                            </span>
+                        </span>
+                        <span
+                            id="day-night-badge"
+                            class="day-night-badge {{ 'is-day' if place_info and place_info.is_day else 'is-night' }}"
+                        >
+                            <span id="day-night-icon" aria-hidden="true">
+                                {{ '☀' if place_info and place_info.is_day else '☾' }}
+                            </span>
+                            <span id="day-night-label">{{ place_info.day_period if place_info else '' }}</span>
+                        </span>
+                    </div>
+                    <p
+                        id="location-prompt"
+                        class="location-prompt"
+                        {% if place_info %}hidden{% endif %}
+                    >Search a place to see its country, local time, and day or night.</p>
+                </div>
+                <div class="section-tools">
+                    <span id="data-label" class="sample-label">{{ data_label }}</span>
+                    <div class="unit-toggle" role="group" aria-label="Temperature unit">
+                        <button id="unit-celsius" type="button" data-unit="C" aria-pressed="true">°C</button>
+                        <button id="unit-fahrenheit" type="button" data-unit="F" aria-pressed="false">°F</button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="metrics-grid" class="metrics-grid">
+                {% for metric in metrics %}
+                    <article class="metric-card">
+                        <div class="card-topline">
+                            <span class="metric-icon" aria-hidden="true">{{ metric.icon }}</span>
+                            <span class="metric-label">{{ metric.label }}</span>
+                        </div>
+                        <p
+                            class="metric-value"
+                            data-temperature-celsius="{% if metric.temperature_celsius is defined and metric.temperature_celsius is number %}{{ metric.temperature_celsius }}{% endif %}"
+                        >{{ metric.value }}</p>
+                        <p class="metric-detail">{{ metric.detail }}</p>
+                        <span class="card-glow" aria-hidden="true"></span>
+                    </article>
+                {% endfor %}
+            </div>
+            <p id="preview-note" class="preview-note">{{ preview_note }}</p>
+        </section>
+
+        <footer class="footer">
+            <span>ATMOS</span>
+            <span>Made for a calmer forecast.</span>
+        </footer>
+    </main>
+</body>
+</html>
