@@ -1,4 +1,27 @@
+import logging
+
 import requests
+
+USER_AGENT = "AtmosWeatherApp/1.0"
+logger = logging.getLogger(__name__)
+
+
+def _get_open_meteo(url, params):
+    response = requests.get(
+        url,
+        params=params,
+        timeout=10,
+        headers={"User-Agent": USER_AGENT},
+    )
+    if response.status_code >= 400:
+        logger.error(
+            "Open-Meteo returned HTTP status code %d for %s",
+            response.status_code,
+            url,
+        )
+    response.raise_for_status()
+    return response
+
 
 def get_location(city, url):
     url_=url
@@ -9,8 +32,7 @@ def get_location(city, url):
         "language" : "en"
     }
 
-    response=requests.get(url_, params=params, timeout=10)
-    response.raise_for_status()
+    response = _get_open_meteo(url_, params)
     data=response.json()
     if not isinstance(data, dict):
         raise ValueError("Geocoding response must be a JSON object.")
@@ -51,8 +73,7 @@ def get_weather(longitude,latitude,url):
         "wind_speed_unit" : "kmh",
         "timezone" : "auto"
     }
-    response = requests.get(url_,params=params, timeout=10)
-    response.raise_for_status()
+    response = _get_open_meteo(url_, params)
     data = response.json()
     if not isinstance(data, dict):
         raise ValueError("Weather response must be a JSON object.")

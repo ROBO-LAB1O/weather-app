@@ -197,7 +197,8 @@ def index():
                     data_label = result["data_label"]
                     preview_note = result["preview_note"]
             except (requests.RequestException, KeyError, TypeError, ValueError) as error:
-                app.logger.exception("Weather request failed for city %r", city)
+                if not isinstance(error, requests.HTTPError):
+                    app.logger.exception("Weather request failed for city %r", city)
                 metrics = NO_DATA_METRICS
                 data_label = "WEATHER UNAVAILABLE"
                 preview_note = "Live readings could not be loaded."
@@ -228,7 +229,8 @@ def api_weather():
     try:
         result = fetch_city_weather(city)
     except (requests.RequestException, KeyError, TypeError, ValueError) as error:
-        app.logger.exception("Weather API request failed for city %r", city)
+        if not isinstance(error, requests.HTTPError):
+            app.logger.exception("Weather API request failed for city %r", city)
         message, status = weather_error_details(error)
         return jsonify(error=message), status
 
