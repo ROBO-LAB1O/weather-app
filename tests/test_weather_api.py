@@ -51,7 +51,31 @@ class WeatherProviderTests(unittest.TestCase):
             mock_get.call_args.kwargs["headers"],
             {"User-Agent": "AtmosWeatherApp/1.0"},
         )
-        self.assertEqual(mock_get.call_args.kwargs["timeout"], 10)
+        self.assertEqual(mock_get.call_args.kwargs["timeout"], 15)
+
+    @patch.dict(os.environ, {"WEATHER_API_KEY": "test-key"})
+    @patch("weatherApplication.requests.get")
+    def test_timeout_retries_once_and_succeeds(self, mock_get):
+        response = Mock(status_code=200)
+        response.json.return_value = SAMPLE_RESPONSE
+        mock_get.side_effect = [requests.Timeout, response]
+
+        result = get_weather("Paris")
+
+        self.assertEqual(result, SAMPLE_RESPONSE)
+        self.assertEqual(mock_get.call_count, 2)
+        self.assertEqual(
+            [call.kwargs["timeout"] for call in mock_get.call_args_list],
+            [15, 15],
+        )
+
+    @patch.dict(os.environ, {"WEATHER_API_KEY": "test-key"})
+    @patch("weatherApplication.requests.get", side_effect=requests.Timeout)
+    def test_second_timeout_is_propagated_without_more_retries(self, mock_get):
+        with self.assertRaises(requests.Timeout):
+            get_weather("Paris")
+
+        self.assertEqual(mock_get.call_count, 2)
 
     @patch.dict(os.environ, {}, clear=True)
     @patch("weatherApplication.requests.get")

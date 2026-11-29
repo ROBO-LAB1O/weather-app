@@ -39,12 +39,18 @@ def get_weather(city, url=WEATHER_API_URL):
         "q": city,
         "aqi": "no",
     }
-    response = requests.get(
-        url,
-        params=params,
-        timeout=10,
-        headers={"User-Agent": USER_AGENT},
-    )
+    for attempt in range(2):
+        try:
+            response = requests.get(
+                url,
+                params=params,
+                timeout=15,
+                headers={"User-Agent": USER_AGENT},
+            )
+            break
+        except requests.exceptions.Timeout:
+            if attempt == 1:
+                raise
     if response.status_code >= 400:
         logger.error(
             "WeatherAPI.com returned HTTP status code %d",
