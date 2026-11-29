@@ -1,12 +1,44 @@
 import logging
+import os
+from datetime import datetime
 
 import requests
+from dotenv import load_dotenv
 
+
+load_dotenv()
+
+WEATHER_API_URL = "https://api.weatherapi.com/v1/current.json"
 USER_AGENT = "AtmosWeatherApp/1.0"
 logger = logging.getLogger(__name__)
 
 
-def _get_open_meteo(url, params):
+class WeatherAPIError(Exception):
+    pass
+
+
+class CityNotFoundError(WeatherAPIError):
+    pass
+
+
+class MissingAPIKeyError(WeatherAPIError):
+    pass
+
+
+class MalformedWeatherResponseError(WeatherAPIError):
+    pass
+
+
+def get_weather(city, url=WEATHER_API_URL):
+    api_key = os.getenv("WEATHER_API_KEY")
+    if not api_key or not api_key.strip():
+        raise MissingAPIKeyError("WEATHER_API_KEY is not configured.")
+
+    params = {
+        "key": api_key.strip(),
+        "q": city,
+        "aqi": "no",
+    }
     response = requests.get(
         url,
         params=params,
@@ -15,110 +47,92 @@ def _get_open_meteo(url, params):
     )
     if response.status_code >= 400:
         logger.error(
-            "Open-Meteo returned HTTP status code %d for %s",
+            "WeatherAPI.com returned HTTP status code %d",
             response.status_code,
-            url,
         )
-    response.raise_for_status()
-    return response
 
-
-def get_location(city, url):
-    url_=url
-
-    params={
-        "name" : city,
-        "count" : 1,
-        "language" : "en"
-    }
-
-    response = _get_open_meteo(url_, params)
-    data=response.json()
-    if not isinstance(data, dict):
-        raise ValueError("Geocoding response must be a JSON object.")
-
-    results = data.get("results")
-    if not results:
-        return None
-
-    if not isinstance(results, list) or not isinstance(results[0], dict):
-        raise ValueError("Geocoding response contains invalid results.")
-
-    place = results[0]
     try:
-        return {
-            "longitude": float(place["longitude"]),
-            "latitude": float(place["latitude"]),
-            "admin1": place.get("admin1"),
-            "country": place.get("country"),
-        }
-    except (KeyError, TypeError, ValueError) as error:
-        raise ValueError("Geocoding result is missing coordinates.") from error
+        data = response.json()
+    except ValueError as error:
+        raise MalformedWeatherResponseError(
+            "WeatherAPI.com returned malformed JSON."
+        ) from error
 
-
-def long_lat(city,url):
-    place = get_location(city, url)
-    if place is None:
-        return None
-    return place["longitude"], place["latitude"]
-
-
-def get_weather(longitude,latitude,url):
-    url_=url
-    params={
-        "latitude" : latitude,
-        "longitude" : longitude,
-        "current" : "temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,is_day",
-        "temperature_unit" : "celsius",
-        "wind_speed_unit" : "kmh",
-        "timezone" : "auto"
-    }
-    response = _get_open_meteo(url_, params)
-    data = response.json()
     if not isinstance(data, dict):
-        raise ValueError("Weather response must be a JSON object.")
+        raise MalformedWeatherResponseError(
+            "WeatherAPI.com response must be a JSON object."
+        )
+
+    provider_error = data.get("error")
+    if response.status_code < 400 and provider_error is not None:
+        logger.error(
+            "WeatherAPI.com returned HTTP status code %d",
+            response.status_code,
+        )
+    if provider_error is not None:
+        if not isinstance(provider_error, dict):
+            raise MalformedWeatherResponseError(
+                "WeatherAPI.com returned an invalid error response."
+            )
+        error_code = provider_error.get("code")
+        if response.status_code == 404 or error_code == 1006:
+            raise CityNotFoundError("No matching city was found.")
+        if error_code in (1002, 2006):
+            raise MissingAPIKeyError("WeatherAPI.com rejected the API key.")
+    if response.status_code >= 400:
+        raise WeatherAPIError(
+            f"WeatherAPI.com request failed with HTTP status {response.status_code}."
+        )
+
+    location = data.get("location")
+    current = data.get("current")
+    if not isinstance(location, dict) or not isinstance(current, dict):
+        raise MalformedWeatherResponseError(
+            "WeatherAPI.com response is missing location or current weather data."
+        )
+
     return data
 
-geo_url= "https://geocoding-api.open-meteo.com/v1/search"
-
-urltemp= "https://api.open-meteo.com/v1/forecast"
 
 def main():
-    while True :
-        print("To exit or Application Press Enter!")
-        city=input("Enter your choosen city: ").lower()
-        coords=long_lat(city,geo_url)
-        if city=="":
-            print("----Thankyou for choosing our Application----")
+    while True:
+        print("To exit the application, press Enter.")
+        city = input("Enter your chosen city: ").strip()
+        if not city:
+            print("Thank you for choosing our application.")
             break
-        
-        if coords is None:
-                print("City not found!")
-        else:
-            lon, lat=coords
-            data = get_weather(lon,lat,urltemp)
-            temp=data["current"]["temperature_2m"]
-            humi=data["current"]["relative_humidity_2m"]
-            weather_type=data["current"]["weather_code"]
-            if weather_type==0:
-                weather_desc="Clear Sky!"
-            elif weather_type==1:
-                weather_desc="Mainly clear"
-            elif weather_type==45 or  weather_type==48:
-                weather_desc="Fog"
-            else:
-                weather_desc="Unable to determine!"
-            Wind_=data["current"]["wind_speed_10m"]
 
-            print("==========Weather Application=========")
+        try:
+            data = get_weather(city)
+        except CityNotFoundError:
+            print("City not found!")
+            continue
+        except MissingAPIKeyError:
+            print("WeatherAPI key is missing or invalid. Configure WEATHER_API_KEY in .env.")
+            continue
+        except requests.Timeout:
+            print("The weather request timed out. Please try again.")
+            continue
+        except requests.RequestException:
+            print("The weather service is unavailable. Please try again.")
+            continue
+        except WeatherAPIError as error:
+            print(f"Could not read the weather response: {error}")
+            continue
 
-            print(f"City: {city.title()}")
-            print(f"Temperature: {temp}")
-            print(f"Weather: {weather_desc}*C")
-            print(f"Humidity: {humi}%")
-            print(f"Wind speed: {Wind_}km/h")
+        location = data["location"]
+        current = data["current"]
+        local_time = datetime.fromisoformat(location["localtime"].replace(" ", "T"))
+        print("========== Weather Application ==========")
+        print(f"City: {location['name']}")
+        print(f"Country: {location['country']}")
+        print(f"Local time: {local_time.strftime('%I:%M %p').lstrip('0')}")
+        print(f"Temperature: {current['temp_c']}°C / {current['temp_f']}°F")
+        print(f"Weather: {current['condition']['text']}")
+        print(f"Humidity: {current['humidity']}%")
+        print(f"Wind speed: {current['wind_kph']} km/h")
+        print("==========================================")
 
-            print("=======================================")
 
-if __name__=="__main__":
+if __name__ == "__main__":
     main()
